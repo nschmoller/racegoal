@@ -67,3 +67,15 @@ test('appendMessage handles an empty, null, or whitespace description', () => {
 test('appendMessage does not stack blank lines on a description that ends in one', () => {
   assert.equal(appendMessage('Great run!\n\n', 'MSG'), 'Great run!\n\nMSG');
 });
+
+test('resolveMessage adds the race date after the goal text', () => {
+  assert.equal(resolveMessage({ message: 'win olympics', goal_date: '2026-12-20' }, config, '2026-12-20'),
+    `${GOAL_DIVIDER}\nwin olympics (20 Dec 2026)`);
+  assert.equal(resolveMessage({ message: null, goal_date: '2026-12-20' }, config),
+    `${GOAL_DIVIDER}\n🏃 Synced via racegoal (20 Dec 2026)`, 'a dated default goal shows its date too');
+});
+
+test('resolveMessage falls back to the plain default goal after the race date', () => {
+  assert.equal(resolveMessage({ message: 'win olympics', goal_date: '2026-12-20' }, config, '2026-12-21'),
+    `${GOAL_DIVIDER}\n🏃 Synced via racegoal`);
+});

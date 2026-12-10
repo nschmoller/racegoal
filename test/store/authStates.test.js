@@ -32,3 +32,11 @@ test('sweep deletes expired rows so the table cannot grow without bound', () => 
   assert.equal(result.n, 1);
   assert.ok(store.consume('fresh', NOW));
 });
+
+test('carries the pending goal date and email through the round trip', () => {
+  const store = createAuthStateStore(testDb());
+  store.create({ state: 's2', inviteToken: 'tok', pendingMessage: null, pendingGoalDate: '2026-12-20', pendingEmail: 'a@b.co', now: NOW, expiresAt: NOW + 600 });
+  const row = /** @type {any} */ (store.consume('s2', NOW));
+  assert.equal(row.pending_goal_date, '2026-12-20');
+  assert.equal(row.pending_email, 'a@b.co');
+});

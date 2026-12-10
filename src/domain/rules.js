@@ -1,4 +1,5 @@
 import { resolveMessage, hasMessage, appendMessage } from './message.js';
+import { localDateOf, isGoalPast } from './goalDate.js';
 
 /** @typedef {import('../ports/index.js').Athlete} Athlete */
 /** @typedef {import('../ports/index.js').Activity} Activity */
@@ -44,11 +45,16 @@ export function decidePostFetch({ athlete, activity, config }) {
     return { action: 'skip', reason: 'wrong-sport' };
   }
 
-  const message = resolveMessage(athlete, config);
+  const onDate = localDateOf(activity);
+  const message = resolveMessage(athlete, config, onDate);
 
   if (hasMessage(activity.description, message)) {
     return { action: 'record', reason: 'backfill' };
   }
 
-  return { action: 'append', description: appendMessage(activity.description, message) };
+  // The first activity after the race is when the default goal takes over, so
+  // that is when an athlete who left an email hears about it — once per goal.
+  const remind = isGoalPast(athlete.goal_date, onDate) && Boolean(athlete.email) && !athlete.goal_reminder_sent_at;
+
+  return { action: 'append', description: appendMessage(activity.description, message), remind };
 }

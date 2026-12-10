@@ -26,20 +26,35 @@ test('updateTokens replaces all three token fields', () => {
   assert.equal(athlete.expires_at, 123);
 });
 
-test('setMessage stores text and stamps the timestamp; null reverts to the default', () => {
+test('setGoal stores text, date and email, stamps the timestamp, and re-arms the reminder', () => {
   const db = testDb();
   makeAthlete(db);
   const store = createAthleteStore(db);
+  const get = () => /** @type {import('../../src/ports/index.js').Athlete} */ (store.get(987654));
 
-  store.setMessage(987654, 'my own words', NOW);
-  let athlete = /** @type {import('../../src/ports/index.js').Athlete} */ (store.get(987654));
-  assert.equal(athlete.message, 'my own words');
-  athlete = /** @type {import('../../src/ports/index.js').Athlete} */ (store.get(987654));
-  assert.equal(athlete.message_updated_at, NOW);
+  store.setGoal(987654, { message: 'my own words', goalDate: '2026-12-20', email: 'a@b.co' }, NOW);
+  assert.equal(get().message, 'my own words');
+  assert.equal(get().goal_date, '2026-12-20');
+  assert.equal(get().email, 'a@b.co');
+  assert.equal(get().message_updated_at, NOW);
 
-  store.setMessage(987654, null, NOW + 5);
-  athlete = /** @type {import('../../src/ports/index.js').Athlete} */ (store.get(987654));
-  assert.equal(athlete.message, null);
+  store.markReminderSent(987654, NOW + 1);
+  assert.equal(get().goal_reminder_sent_at, NOW + 1);
+
+  store.setGoal(987654, { message: null, goalDate: null, email: null }, NOW + 5);
+  assert.equal(get().message, null);
+  assert.equal(get().goal_date, null);
+  assert.equal(get().email, null);
+  assert.equal(get().goal_reminder_sent_at, null);
+});
+
+test('insert stores a goal date and email; a reconnect keeps them', () => {
+  const db = testDb();
+  makeAthlete(db, { goalDate: '2026-12-20', email: 'a@b.co' });
+  makeAthlete(db, { goalDate: null, email: null, refreshToken: 'r2' });
+  const athlete = /** @type {any} */ (createAthleteStore(db).get(987654));
+  assert.equal(athlete.goal_date, '2026-12-20');
+  assert.equal(athlete.email, 'a@b.co');
 });
 
 test('advanceCutoff moves forward but never backwards', () => {

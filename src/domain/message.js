@@ -1,3 +1,5 @@
+import { formatGoalDate, isGoalPast } from './goalDate.js';
+
 /** @typedef {import('../ports/index.js').ValidationResult} ValidationResult */
 
 export const MAX_MESSAGE_LENGTH = 200;
@@ -38,13 +40,19 @@ export function validateMessage(raw) {
 }
 
 /**
- * The effective message for an athlete.
- * @param {{ message: string|null }} athlete
+ * The effective message for an athlete on a given (local) date. Once the
+ * athlete's race date has passed, the configured default goal replaces theirs
+ * until they set a new one.
+ * @param {{ message: string|null, goal_date?: string|null }} athlete
  * @param {{ appendMessage: string }} config
+ * @param {string|null} [onDate] YYYY-MM-DD; omitted means "not past the goal"
  * @returns {string}
  */
-export function resolveMessage(athlete, config) {
-  return `${GOAL_DIVIDER}\n${athlete.message ?? config.appendMessage}`;
+export function resolveMessage(athlete, config, onDate = null) {
+  const goalDate = athlete.goal_date ?? null;
+  if (goalDate && onDate && isGoalPast(goalDate, onDate)) return `${GOAL_DIVIDER}\n${config.appendMessage}`;
+  const text = athlete.message ?? config.appendMessage;
+  return `${GOAL_DIVIDER}\n${goalDate ? `${text} (${formatGoalDate(goalDate)})` : text}`;
 }
 
 /**

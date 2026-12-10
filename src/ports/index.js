@@ -45,7 +45,12 @@
  * @property {number|null} last_error_at
  * @property {number} created_at
  * @property {number|null} revoked_at
+ * @property {string|null} goal_date  YYYY-MM-DD; after it the default goal is used
+ * @property {string|null} email  optional, only for the race-date-passed reminder
+ * @property {number|null} goal_reminder_sent_at
  */
+
+/** @typedef {{ message: string|null, goalDate: string|null, email: string|null }} Goal */
 
 /**
  * The subset of a Strava activity this service reads.
@@ -53,6 +58,7 @@
  * @property {number} id
  * @property {string} sport_type
  * @property {string} start_date  ISO 8601
+ * @property {string} [start_date_local]  wall-clock time, labelled UTC
  * @property {string|null} [description]
  */
 
@@ -70,7 +76,7 @@
  * `record` means "already has the message — write the row, make no PUT".
  * @typedef {{ action: 'skip', reason: SkipReason }
  *          | { action: 'record', reason: 'backfill' }
- *          | { action: 'append', description: string }} PostFetchDecision
+ *          | { action: 'append', description: string, remind: boolean }} PostFetchDecision
  */
 
 /** @typedef {{ ok: true, value: string|null } | { ok: false, error: string }} ValidationResult */
@@ -98,9 +104,10 @@
 /**
  * @typedef {object} AthleteStore
  * @property {(athleteId: number) => Athlete|undefined} get
- * @property {(input: {athleteId:number,name:string|null,refreshToken:string,accessToken:string,expiresAt:number,message:string|null,activityCutoff:number,now:number}) => void} insert
+ * @property {(input: {athleteId:number,name:string|null,refreshToken:string,accessToken:string,expiresAt:number,message:string|null,goalDate?:string|null,email?:string|null,activityCutoff:number,now:number}) => void} insert
  * @property {(athleteId: number, tokens: {accessToken:string,refreshToken:string,expiresAt:number}) => void} updateTokens
- * @property {(athleteId: number, message: string|null, now: number) => void} setMessage
+ * @property {(athleteId: number, goal: Goal, now: number) => void} setGoal  also re-arms the reminder
+ * @property {(athleteId: number, now: number) => void} markReminderSent
  * @property {(athleteId: number, activityId: number) => void} setSeedActivity
  * @property {(athleteId: number, cutoff: number) => void} advanceCutoff
  * @property {(athleteId: number, now: number) => void} markRevoked
@@ -133,8 +140,8 @@
 
 /**
  * @typedef {object} AuthStateStore
- * @property {(input: {state:string,inviteToken:string|null,pendingMessage:string|null,now:number,expiresAt:number}) => void} create
- * @property {(state: string, now: number) => {state:string,invite_token:string|null,pending_message:string|null}|undefined} consume
+ * @property {(input: {state:string,inviteToken:string|null,pendingMessage:string|null,pendingGoalDate?:string|null,pendingEmail?:string|null,now:number,expiresAt:number}) => void} create
+ * @property {(state: string, now: number) => {state:string,invite_token:string|null,pending_message:string|null,pending_goal_date:string|null,pending_email:string|null}|undefined} consume
  * @property {(now: number) => void} sweep
  */
 
