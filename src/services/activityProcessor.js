@@ -24,9 +24,10 @@ import { isAuthError } from '../adapters/strava/errors.js';
  *   config: Config,
  *   clock: Clock,
  *   logger: Logger,
+ *   goalReminder: { send: (athlete: import('../ports/index.js').Athlete) => Promise<boolean> },
  * }} deps
  */
-export function createActivityProcessor({ athleteStore, activityStore, strava, tokens, dataDeletionService, config, clock, logger }) {
+export function createActivityProcessor({ athleteStore, activityStore, strava, tokens, dataDeletionService, config, clock, logger, goalReminder }) {
   /** @param {ActivityJob} job @returns {Promise<string>} */
   async function run({ athleteId, activityId }) {
     const log = logger.child({ athleteId, activityId });
@@ -64,6 +65,7 @@ export function createActivityProcessor({ athleteStore, activityStore, strava, t
     activityStore.markProcessed(activityId, athleteId, clock.now());
     athleteStore.recordSuccess(athleteId, activityId, clock.now());
     log.info('activity.appended', {});
+    if (post.remind) await goalReminder.send(/** @type {NonNullable<typeof athlete>} */ (athlete));
     return 'appended';
   }
 

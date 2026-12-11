@@ -1,4 +1,4 @@
-import { validateMessage } from '../domain/message.js';
+import { validateGoal } from '../domain/goal.js';
 
 /** @typedef {import('../ports/index.js').AthleteStore} AthleteStore */
 /** @typedef {import('../ports/index.js').Clock} Clock */
@@ -12,12 +12,22 @@ import { validateMessage } from '../domain/message.js';
  */
 export function createAthleteService({ athleteStore, clock, logger }) {
   return {
-    /** @param {number} athleteId @param {string|null|undefined} rawMessage */
-    updateMessage(athleteId, rawMessage) {
-      const validated = validateMessage(rawMessage);
+    /**
+     * Saves the whole goal form at once. Saving always re-arms the reminder,
+     * since it is the athlete telling us about their next goal.
+     * @param {number} athleteId
+     * @param {{ message?: unknown, goalDate?: unknown, email?: unknown, productUpdates?: unknown, creditLine?: unknown, timezone?: unknown }} raw
+     * @returns {{ ok: true } | { ok: false, error: string }}
+     */
+    updateGoal(athleteId, raw) {
+      const validated = validateGoal(raw, clock.now());
       if (!validated.ok) return { ok: false, error: validated.error };
-      athleteStore.setMessage(athleteId, validated.value, clock.now());
-      logger.info('athlete.message-changed', { athleteId, usingDefault: validated.value === null });
+      athleteStore.setGoal(athleteId, validated.value, clock.now());
+      logger.info('athlete.goal-changed', {
+        athleteId, usingDefault: validated.value.message === null,
+        hasDate: validated.value.goalDate !== null, hasEmail: validated.value.email !== null,
+        productUpdates: validated.value.productUpdates, creditLine: validated.value.creditLine,
+      });
       return { ok: true };
     },
   };

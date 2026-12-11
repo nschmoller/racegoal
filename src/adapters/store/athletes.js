@@ -13,9 +13,11 @@ export function createAthleteStore(db) {
     get: db.prepare('SELECT * FROM athletes WHERE athlete_id = ?'),
     insert: db.prepare(`
       INSERT INTO athletes (athlete_id, name, refresh_token, access_token, expires_at,
-                            status, message, message_updated_at, activity_cutoff, created_at)
+                            status, message, message_updated_at, goal_date, email,
+                            product_updates_consented_at, credit_line, timezone, activity_cutoff, created_at)
       VALUES (@athleteId, @name, @refreshToken, @accessToken, @expiresAt,
-              'active', @message, @messageUpdatedAt, @activityCutoff, @now)
+              'active', @message, @messageUpdatedAt, @goalDate, @email,
+              @productUpdatesConsentedAt, @creditLine, @timezone, @activityCutoff, @now)
       ON CONFLICT(athlete_id) DO UPDATE SET
         name = excluded.name,
         refresh_token = excluded.refresh_token,
@@ -27,7 +29,16 @@ export function createAthleteStore(db) {
     updateTokens: db.prepare(`
       UPDATE athletes SET access_token = ?, refresh_token = ?, expires_at = ? WHERE athlete_id = ?
     `),
-    setMessage: db.prepare('UPDATE athletes SET message = ?, message_updated_at = ? WHERE athlete_id = ?'),
+    // Consent keeps its original timestamp while it stays given, so the
+    // record shows when the athlete agreed, not when they last saved.
+    setGoal: db.prepare(`
+      UPDATE athletes SET message = @message, message_updated_at = @now, goal_date = @goalDate, email = @email,
+             goal_reminder_sent_at = NULL,
+             product_updates_consented_at = CASE WHEN @productUpdates THEN COALESCE(product_updates_consented_at, @now) END,
+             credit_line = @creditLine, timezone = COALESCE(@timezone, timezone)
+      WHERE athlete_id = @athleteId
+    `),
+    markReminderSent: db.prepare('UPDATE athletes SET goal_reminder_sent_at = ? WHERE athlete_id = ?'),
     setSeedActivity: db.prepare('UPDATE athletes SET seed_activity_id = ? WHERE athlete_id = ?'),
     advanceCutoff: db.prepare(`
       UPDATE athletes SET activity_cutoff = ? WHERE athlete_id = ? AND activity_cutoff < ?
@@ -53,19 +64,30 @@ export function createAthleteStore(db) {
     get: (athleteId) => /** @type {Athlete|undefined} */ (statements.get.get(athleteId)),
 
     insert: (input) => {
-      // ON CONFLICT deliberately does NOT touch message or activity_cutoff: a
-      // reconnect must not wipe the athlete's own text or reopen their history.
+      // ON CONFLICT deliberately does NOT touch the goal or activity_cutoff: a
+      // reconnect must not wipe the athlete's own goal or reopen their history.
+      const { productUpdates = false, creditLine = false, ...rest } = input;
       statements.insert.run({
-        ...input,
+        goalDate: null,
+        email: null,
+        timezone: null,
+        ...rest,
         messageUpdatedAt: input.message === null ? null : input.now,
+        productUpdatesConsentedAt: productUpdates ? input.now : null,
+        creditLine: creditLine ? 1 : 0,
       });
     },
 
     updateTokens: (athleteId, { accessToken, refreshToken, expiresAt }) =>
       void statements.updateTokens.run(accessToken, refreshToken, expiresAt, athleteId),
 
-    setMessage: (athleteId, message, now) =>
-      void statements.setMessage.run(message, now, athleteId),
+    setGoal: (athleteId, { message, goalDate, email, productUpdates, creditLine, timezone }, now) =>
+      void statements.setGoal.run({
+        athleteId, message, goalDate, email, productUpdates: productUpdates ? 1 : 0,
+        creditLine: creditLine ? 1 : 0, timezone, now,
+      }),
+
+    markReminderSent: (athleteId, now) => void statements.markReminderSent.run(now, athleteId),
 
     setSeedActivity: (athleteId, activityId) =>
       void statements.setSeedActivity.run(activityId, athleteId),

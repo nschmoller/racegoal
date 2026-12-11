@@ -1,5 +1,6 @@
 import { ConflictError } from '../domain/errors.js';
 import { resolveMessage, hasMessage, appendMessage } from '../domain/message.js';
+import { localDateOf } from '../domain/goalDate.js';
 import { computeCutoff, chooseSeedActivity, SEED_PAGE_SIZE } from '../domain/seeding.js';
 import { LOCAL_DEV_INVITE_TOKEN, isLocalBaseUrl } from '../domain/localDev.js';
 
@@ -30,8 +31,8 @@ export function createConnectService({ athleteStore, activityStore, inviteStore,
       return { cutoff, seedActivityId: null };
     }
 
-    const message = resolveMessage(athlete, config);
     const full = await strava.getActivity(accessToken, seed.id);
+    const message = resolveMessage(athlete, config, localDateOf(full));
     if (!hasMessage(full.description, message)) {
       await strava.updateActivity(accessToken, seed.id, { description: appendMessage(full.description, message) });
     }
@@ -69,6 +70,9 @@ export function createConnectService({ athleteStore, activityStore, inviteStore,
       athleteStore.insert({
         athleteId: identity.athleteId, name: identity.name, refreshToken: identity.refreshToken,
         accessToken: identity.accessToken, expiresAt: identity.expiresAt, message: stored.pending_message,
+        goalDate: stored.pending_goal_date, email: stored.pending_email,
+        productUpdates: Boolean(stored.pending_product_updates), creditLine: Boolean(stored.pending_credit_line),
+        timezone: stored.pending_timezone,
         activityCutoff: clock.now(), now: clock.now(),
       });
       logger.info('connect.completed', { athleteId: identity.athleteId });

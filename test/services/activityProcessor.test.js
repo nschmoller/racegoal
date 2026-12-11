@@ -50,12 +50,15 @@ function setup({ activity = RUN, athlete = {}, config = {}, getActivity, updateA
     db, athleteStore, activityStore, strava: { async deauthorize() {} }, logger,
   });
 
+  const reminded = /** @type {number[]} */ ([]);
+  const goalReminder = { async send(/** @type {any} */ a) { reminded.push(a.athlete_id); return true; } };
+
   const processor = createActivityProcessor({
     athleteStore, activityStore, strava, tokens, dataDeletionService,
-    config: testConfig(config), clock: fixedClock(NOW), logger,
+    config: testConfig(config), clock: fixedClock(NOW), logger, goalReminder,
   });
 
-  return { processor, athleteStore, activityStore, calls, logger };
+  return { processor, athleteStore, activityStore, calls, logger, reminded };
 }
 
 test('appends the message to a run after the cutoff', async () => {
@@ -184,4 +187,30 @@ test('a 401 from Strava deletes the athlete\'s data, not just logs it', async ()
   await assert.rejects(() => processor.process(activityJob(987654, 555)), /401/);
 
   assert.equal(athleteStore.get(987654), undefined, 'a dead token must not leave data behind');
+});
+
+test('the first activity after the race gets the default goal and triggers the reminder', async () => {
+  const { processor, calls, reminded } = setup({
+    athlete: /** @type {any} */ ({ message: 'win olympics', goalDate: '2027-01-31', email: 'a@b.co' }),
+  });
+  await processor.process(activityJob(987654, 555));
+  assert.equal(calls.updates[0]?.description, 'Great run!\n\n- - - 🎯 Goal - - -\n🏃 Synced via racegoal');
+  assert.deepEqual(reminded, [987654]);
+});
+
+test('the race-day activity gets the dated goal and the reminder goes out right after', async () => {
+  const { processor, calls, reminded } = setup({
+    athlete: /** @type {any} */ ({ message: 'win olympics', goalDate: '2027-02-01', email: 'a@b.co' }),
+  });
+  await processor.process(activityJob(987654, 555));
+  assert.equal(calls.updates[0]?.description, 'Great run!\n\n- - - 🎯 Goal - - -\nwin olympics (1 Feb 2027)');
+  assert.deepEqual(reminded, [987654]);
+});
+
+test('an activity before race day gets the dated goal and no reminder', async () => {
+  const { processor, reminded } = setup({
+    athlete: /** @type {any} */ ({ message: 'win olympics', goalDate: '2027-02-02', email: 'a@b.co' }),
+  });
+  await processor.process(activityJob(987654, 555));
+  assert.deepEqual(reminded, []);
 });

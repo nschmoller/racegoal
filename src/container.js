@@ -13,6 +13,7 @@ import { createActivityProcessor } from './services/activityProcessor.js';
 import { createConnectService } from './services/connectService.js';
 import { createAthleteService } from './services/athleteService.js';
 import { createDataDeletionService } from './services/dataDeletionService.js';
+import { createGoalReminder } from './services/goalReminder.js';
 import { createSessions } from './web/session.js';
 
 /** @param {import('./ports/index.js').Config} config */
@@ -24,7 +25,8 @@ export function buildContainer(config) {
   const mailer = createMailer({ config });
   const dataDeletionService = createDataDeletionService({ db, athleteStore, activityStore, strava, logger });
   const tokens = createTokenProvider({ client: strava, athleteStore, dataDeletionService, clock, logger });
-  const activityProcessor = createActivityProcessor({ athleteStore, activityStore, strava, tokens, dataDeletionService, config, clock, logger });
+  const goalReminder = createGoalReminder({ athleteStore, mailer, config, clock, logger });
+  const activityProcessor = createActivityProcessor({ athleteStore, activityStore, strava, tokens, dataDeletionService, config, clock, logger, goalReminder });
   const dispatcher = createInlineDispatcher({ handlers: { 'activity.process': (job) => activityProcessor.process(/** @type {any} */ (job)) }, logger });
   const connectService = createConnectService({ athleteStore, activityStore, inviteStore, authStateStore, strava, config, clock, logger });
   const athleteService = createAthleteService({ athleteStore, clock, logger }); let closed = false;

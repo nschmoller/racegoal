@@ -1,7 +1,10 @@
+import { formatGoalDate, isGoalPast } from './goalDate.js';
+
 /** @typedef {import('../ports/index.js').ValidationResult} ValidationResult */
 
 export const MAX_MESSAGE_LENGTH = 200;
 export const GOAL_DIVIDER = '- - - 🎯 Goal - - -';
+export const CREDIT_LINE = 'by racegoal.app';
 
 // Every C0 control character plus DEL, except newline (0x0A).
 const CONTROL_CHARS = /[\x00-\x08\x0B-\x0C\x0E-\x1F\x7F]/g;
@@ -38,13 +41,23 @@ export function validateMessage(raw) {
 }
 
 /**
- * The effective message for an athlete.
- * @param {{ message: string|null }} athlete
+ * The effective message for an athlete on a given (local) date. Once the
+ * athlete's race date has passed, the configured default goal replaces theirs
+ * until they set a new one.
+ * The opt-in credit line is left off when the goal text already names
+ * racegoal.app (as the default goal does), so it never says it twice.
+ * @param {{ message: string|null, goal_date?: string|null, credit_line?: number|boolean }} athlete
  * @param {{ appendMessage: string }} config
+ * @param {string|null} [onDate] YYYY-MM-DD; omitted means "not past the goal"
  * @returns {string}
  */
-export function resolveMessage(athlete, config) {
-  return `${GOAL_DIVIDER}\n${athlete.message ?? config.appendMessage}`;
+export function resolveMessage(athlete, config, onDate = null) {
+  const goalDate = athlete.goal_date ?? null;
+  const past = Boolean(goalDate && onDate && isGoalPast(goalDate, onDate));
+  const text = past ? config.appendMessage : (athlete.message ?? config.appendMessage);
+  const goal = goalDate && !past ? `${text} (${formatGoalDate(goalDate)})` : text;
+  const credit = athlete.credit_line && !text.includes('racegoal.app') ? `\n${CREDIT_LINE}` : '';
+  return `${GOAL_DIVIDER}\n${goal}${credit}`;
 }
 
 /**
