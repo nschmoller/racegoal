@@ -6,9 +6,34 @@
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** @param {number} now unix seconds @returns {string} YYYY-MM-DD in UTC */
-export function todayUtc(now) {
-  return new Date(now * 1000).toISOString().slice(0, 10);
+/**
+ * A browser-reported IANA timezone, or null when missing or unknown to this
+ * runtime. Never an error: JavaScript may be off, and UTC is a fine fallback.
+ * @param {unknown} raw
+ * @returns {string|null}
+ */
+export function normalizeTimezone(raw) {
+  const value = String(raw ?? '').trim();
+  if (value === '' || value.length > 64) return null;
+  try {
+    return new Intl.DateTimeFormat('en-US', { timeZone: value }).resolvedOptions().timeZone;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Today's calendar date for the athlete: in their timezone when we know it,
+ * otherwise UTC.
+ * @param {number} now unix seconds
+ * @param {string|null} [timezone] IANA name
+ * @returns {string} YYYY-MM-DD
+ */
+export function todayIn(now, timezone = null) {
+  // en-CA formats as YYYY-MM-DD.
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: timezone ?? 'UTC', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date(now * 1000));
 }
 
 /**
@@ -58,4 +83,15 @@ export function formatGoalDate(iso) {
  */
 export function isGoalPast(goalDate, onDate) {
   return Boolean(goalDate) && onDate > /** @type {string} */ (goalDate);
+}
+
+/**
+ * True from race day on: the moment the athlete should hear about setting a
+ * new goal, right after the race activity itself.
+ * @param {string|null|undefined} goalDate YYYY-MM-DD
+ * @param {string} onDate YYYY-MM-DD
+ * @returns {boolean}
+ */
+export function isRaceDayReached(goalDate, onDate) {
+  return Boolean(goalDate) && onDate >= /** @type {string} */ (goalDate);
 }

@@ -1,12 +1,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { todayUtc, localDateOf, validateGoalDate, formatGoalDate, isGoalPast } from '../../src/domain/goalDate.js';
+import { todayIn, normalizeTimezone, localDateOf, validateGoalDate, formatGoalDate, isGoalPast, isRaceDayReached } from '../../src/domain/goalDate.js';
 import { validateGoalEmail, validateGoal, MAX_EMAIL_LENGTH } from '../../src/domain/goal.js';
 
 const TODAY = '2026-12-10';
+// 2026-12-10 23:30 UTC: already 11 Dec in Amsterdam, still 10 Dec in New York.
+const NOW = Date.UTC(2026, 11, 10, 23, 30) / 1000;
+const EMPTY = { message: null, goalDate: null, email: null, productUpdates: false, creditLine: false, timezone: null };
 
-test('todayUtc gives the UTC calendar date', () => {
-  assert.equal(todayUtc(Date.UTC(2026, 11, 10, 23, 59) / 1000), '2026-12-10');
+test('todayIn gives the calendar date in the athlete timezone, UTC without one', () => {
+  assert.equal(todayIn(NOW), '2026-12-10');
+  assert.equal(todayIn(NOW, 'Europe/Amsterdam'), '2026-12-11');
+  assert.equal(todayIn(NOW, 'America/New_York'), '2026-12-10');
+});
+
+test('normalizeTimezone keeps real IANA zones and drops anything else', () => {
+  assert.equal(normalizeTimezone('Europe/Amsterdam'), 'Europe/Amsterdam');
+  for (const raw of [undefined, '', 'Not/AZone', 'x'.repeat(100)]) assert.equal(normalizeTimezone(raw), null);
 });
 
 test('localDateOf prefers the local start date over the UTC one', () => {
@@ -40,16 +50,28 @@ test('email is optional, trimmed, and checked', () => {
   assert.equal(validateGoalEmail(`${'a'.repeat(MAX_EMAIL_LENGTH)}@example.com`).ok, false);
 });
 
-test('validateGoal combines message, date and email', () => {
-  assert.deepEqual(validateGoal({ message: ' win ', goalDate: '2026-12-20', email: 'a@b.co' }, TODAY),
-    { ok: true, value: { message: 'win', goalDate: '2026-12-20', email: 'a@b.co' } });
-  assert.deepEqual(validateGoal({}, TODAY), { ok: true, value: { message: null, goalDate: null, email: null } });
+test('validateGoal combines the whole form', () => {
+  assert.deepEqual(validateGoal({
+    message: ' win ', goalDate: '2026-12-20', email: 'a@b.co', productUpdates: 'on', creditLine: 'on', timezone: 'Europe/Amsterdam',
+  }, NOW), { ok: true, value: {
+    message: 'win', goalDate: '2026-12-20', email: 'a@b.co', productUpdates: true, creditLine: true, timezone: 'Europe/Amsterdam',
+  } });
+  assert.deepEqual(validateGoal({}, NOW), { ok: true, value: EMPTY });
+});
+
+test('validateGoal judges a past race date by the athlete own today', () => {
+  assert.equal(validateGoal({ goalDate: '2026-12-10' }, NOW).ok, true, 'still 10 Dec in UTC');
+  assert.match(/** @type {any} */ (validateGoal({ goalDate: '2026-12-10', timezone: 'Europe/Amsterdam' }, NOW)).error, /past/);
 });
 
 test('validateGoal reports the first error', () => {
-  assert.match(/** @type {any} */ (validateGoal({ message: 'x'.repeat(201) }, TODAY)).error, /200/);
-  assert.match(/** @type {any} */ (validateGoal({ goalDate: '2020-01-01' }, TODAY)).error, /past/);
-  assert.match(/** @type {any} */ (validateGoal({ email: 'nope' }, TODAY)).error, /email/);
+  assert.match(/** @type {any} */ (validateGoal({ message: 'x'.repeat(201) }, NOW)).error, /200/);
+  assert.match(/** @type {any} */ (validateGoal({ goalDate: '2020-01-01' }, NOW)).error, /past/);
+  assert.match(/** @type {any} */ (validateGoal({ email: 'nope' }, NOW)).error, /email/);
+});
+
+test('product updates need an email address', () => {
+  assert.deepEqual(validateGoal({ productUpdates: 'on' }, NOW), { ok: false, error: 'Add your email address to get product updates.' });
 });
 
 test('formatGoalDate is short English day-month-year', () => {
@@ -62,4 +84,11 @@ test('race day itself is not past the goal; the day after is', () => {
   assert.equal(isGoalPast('2026-12-20', '2026-12-21'), true);
   assert.equal(isGoalPast('2026-12-20', '2026-12-19'), false);
   assert.equal(isGoalPast(null, '2030-01-01'), false);
+});
+
+test('race day is reached on the day itself and stays reached', () => {
+  assert.equal(isRaceDayReached('2026-12-20', '2026-12-19'), false);
+  assert.equal(isRaceDayReached('2026-12-20', '2026-12-20'), true);
+  assert.equal(isRaceDayReached('2026-12-20', '2026-12-21'), true);
+  assert.equal(isRaceDayReached(null, '2030-01-01'), false);
 });

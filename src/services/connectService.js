@@ -71,6 +71,8 @@ export function createConnectService({ athleteStore, activityStore, inviteStore,
         athleteId: identity.athleteId, name: identity.name, refreshToken: identity.refreshToken,
         accessToken: identity.accessToken, expiresAt: identity.expiresAt, message: stored.pending_message,
         goalDate: stored.pending_goal_date, email: stored.pending_email,
+        productUpdates: Boolean(stored.pending_product_updates), creditLine: Boolean(stored.pending_credit_line),
+        timezone: stored.pending_timezone,
         activityCutoff: clock.now(), now: clock.now(),
       });
       logger.info('connect.completed', { athleteId: identity.athleteId });

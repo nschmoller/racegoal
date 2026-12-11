@@ -116,12 +116,12 @@ test('startedAt converts an ISO date to unix seconds', () => {
   assert.equal(startedAt({ start_date: '2024-01-01T00:00:00Z' }), 1_704_067_200);
 });
 
-test('on race day the dated goal is appended, without a reminder', () => {
+test('the race-day activity gets the dated goal and triggers the reminder right after', () => {
   const decision = decidePostFetch({
     athlete: athlete({ message: 'win olympics', goal_date: '2024-01-01', email: 'a@b.co' }),
     activity: activity({ start_date_local: '2024-01-01T08:00:00Z' }), config,
   });
-  assert.deepEqual(decision, { action: 'append', description: `Great run!\n\n${goal('win olympics (1 Jan 2024)')}`, remind: false });
+  assert.deepEqual(decision, { action: 'append', description: `Great run!\n\n${goal('win olympics (1 Jan 2024)')}`, remind: true });
 });
 
 test('after the race the default goal is appended, judged by the local start date', () => {
@@ -141,4 +141,12 @@ test('after the race an athlete with an email is reminded once', () => {
   const again = decidePostFetch({ athlete: athlete({ ...past, goal_reminder_sent_at: 1 }), activity: activity(), config });
   // @ts-ignore - append decision
   assert.equal(again.remind, false);
+});
+
+test('the day before the race there is no reminder', () => {
+  const decision = decidePostFetch({
+    athlete: athlete({ message: 'win', goal_date: '2024-01-02', email: 'a@b.co' }), activity: activity(), config,
+  });
+  // @ts-ignore - append decision
+  assert.equal(decision.remind, false);
 });

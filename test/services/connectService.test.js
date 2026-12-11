@@ -84,10 +84,12 @@ test('a failed seed leaves the athlete connected', async () => {
 test('first connect stores the race date and email, and the seed shows the dated goal', async () => {
   const { stores, service, calls } = setup();
   stores.invites.create({ token: 'invite', now: NOW, expiresAt: NOW + 604800 });
-  stores.authStates.create({ state: 's', inviteToken: 'invite', pendingMessage: 'Mine', pendingGoalDate: '2027-04-21', pendingEmail: 'a@b.co', now: NOW, expiresAt: NOW + 600 });
+  stores.authStates.create({ state: 's', inviteToken: 'invite', pendingMessage: 'Mine', pendingGoalDate: '2027-04-21', pendingEmail: 'a@b.co', pendingProductUpdates: true, pendingCreditLine: true, pendingTimezone: 'Europe/Amsterdam', now: NOW, expiresAt: NOW + 600 });
   await service.completeConnect({ code: 'code', state: 's' });
   const athlete = /** @type {any} */ (stores.athletes.get(987654));
   assert.equal(athlete.goal_date, '2027-04-21');
   assert.equal(athlete.email, 'a@b.co');
-  assert.deepEqual(calls.put, [{ id: RUN.id, description: 'Long one\n\n- - - 🎯 Goal - - -\nMine (21 Apr 2027)' }]);
+  assert.equal(athlete.product_updates_consented_at, NOW);
+  assert.equal(athlete.timezone, 'Europe/Amsterdam');
+  assert.deepEqual(calls.put, [{ id: RUN.id, description: 'Long one\n\n- - - 🎯 Goal - - -\nMine (21 Apr 2027)\nvia racegoal.app' }]);
 });

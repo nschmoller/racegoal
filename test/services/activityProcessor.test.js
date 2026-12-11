@@ -198,11 +198,19 @@ test('the first activity after the race gets the default goal and triggers the r
   assert.deepEqual(reminded, [987654]);
 });
 
-test('an activity before the race date gets the dated goal and no reminder', async () => {
+test('the race-day activity gets the dated goal and the reminder goes out right after', async () => {
   const { processor, calls, reminded } = setup({
     athlete: /** @type {any} */ ({ message: 'win olympics', goalDate: '2027-02-01', email: 'a@b.co' }),
   });
   await processor.process(activityJob(987654, 555));
   assert.equal(calls.updates[0]?.description, 'Great run!\n\n- - - 🎯 Goal - - -\nwin olympics (1 Feb 2027)');
+  assert.deepEqual(reminded, [987654]);
+});
+
+test('an activity before race day gets the dated goal and no reminder', async () => {
+  const { processor, reminded } = setup({
+    athlete: /** @type {any} */ ({ message: 'win olympics', goalDate: '2027-02-02', email: 'a@b.co' }),
+  });
+  await processor.process(activityJob(987654, 555));
   assert.deepEqual(reminded, []);
 });

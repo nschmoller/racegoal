@@ -17,7 +17,10 @@ export function renderPrivacyPage({ config, loginUrl = null, loggedIn = false })
       <li>OAuth access and refresh tokens for your Strava account</li>
       <li>The message you chose (or nothing, if you use the default), and
         your race date if you gave one</li>
-      <li>Your email address, only if you gave one for the race-date reminder</li>
+      <li>Your email address, only if you gave one, and whether (and when)
+        you agreed to receive product updates</li>
+      <li>Your timezone as reported by your browser, so dates such as race
+        day follow your own calendar</li>
       <li>For each activity we touch: its id, the date, and whether it
         succeeded or failed — kept for up to ${RETENTION_DAYS} days</li>
     </ul>
@@ -27,17 +30,19 @@ export function renderPrivacyPage({ config, loginUrl = null, loggedIn = false })
     Strava's webhook and API when your activities are created or updated.</p>
 
     <h2>What it's used for</h2>
-    <p>Only to append your chosen message to your own eligible activities,
-    and — if you gave an email address — to send you one email after your race
-    date has passed so you can set a new goal. Clear the email field on your
-    dashboard to stop it. We do not use your data for analytics, advertising, aggregation, model
+    <p>To append your chosen message to your own eligible activities. If you
+    gave an email address, we use it for service notifications about your
+    account and goal — such as a reminder to set a new goal after race day —
+    and, only if you ticked the box for it, occasional racegoal product
+    updates. Untick the box to stop product updates, or clear the email field
+    on your dashboard to stop all email. We do not use your data for analytics, advertising, aggregation, model
     training, or disclosure to any third party.</p>
 
     <h2>Where it's stored</h2>
     <p>On our own infrastructure. We do not use third-party data processors
-    to store your information. The race-date reminder is delivered through
-    our email-sending provider, which handles your address only to deliver
-    that message.</p>
+    to store your information. Emails are delivered through our
+    email-sending provider, which handles your address only to deliver
+    them.</p>
 
     <h2>Withdrawing consent or requesting deletion</h2>
     <p>Disconnect at any time from your <a href="/dashboard">dashboard</a>,

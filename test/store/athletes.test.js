@@ -32,20 +32,37 @@ test('setGoal stores text, date and email, stamps the timestamp, and re-arms the
   const store = createAthleteStore(db);
   const get = () => /** @type {import('../../src/ports/index.js').Athlete} */ (store.get(987654));
 
-  store.setGoal(987654, { message: 'my own words', goalDate: '2026-12-20', email: 'a@b.co' }, NOW);
+  store.setGoal(987654, { message: 'my own words', goalDate: '2026-12-20', email: 'a@b.co', productUpdates: false, creditLine: true, timezone: 'Europe/Amsterdam' }, NOW);
   assert.equal(get().message, 'my own words');
   assert.equal(get().goal_date, '2026-12-20');
   assert.equal(get().email, 'a@b.co');
   assert.equal(get().message_updated_at, NOW);
+  assert.equal(get().credit_line, 1);
+  assert.equal(get().timezone, 'Europe/Amsterdam');
 
   store.markReminderSent(987654, NOW + 1);
   assert.equal(get().goal_reminder_sent_at, NOW + 1);
 
-  store.setGoal(987654, { message: null, goalDate: null, email: null }, NOW + 5);
+  store.setGoal(987654, { message: null, goalDate: null, email: null, productUpdates: false, creditLine: false, timezone: null }, NOW + 5);
   assert.equal(get().message, null);
   assert.equal(get().goal_date, null);
   assert.equal(get().email, null);
   assert.equal(get().goal_reminder_sent_at, null);
+  assert.equal(get().credit_line, 0);
+  assert.equal(get().timezone, 'Europe/Amsterdam', 'a save without a browser timezone keeps the stored one');
+});
+
+test('product update consent keeps its original timestamp while given and clears when withdrawn', () => {
+  const db = testDb();
+  makeAthlete(db);
+  const store = createAthleteStore(db);
+  const get = () => /** @type {any} */ (store.get(987654));
+  const goal = { message: null, goalDate: null, email: 'a@b.co', creditLine: false, timezone: null };
+  store.setGoal(987654, { ...goal, productUpdates: true }, NOW);
+  store.setGoal(987654, { ...goal, productUpdates: true }, NOW + 10);
+  assert.equal(get().product_updates_consented_at, NOW);
+  store.setGoal(987654, { ...goal, productUpdates: false }, NOW + 20);
+  assert.equal(get().product_updates_consented_at, null);
 });
 
 test('insert stores a goal date and email; a reconnect keeps them', () => {

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  validateMessage, resolveMessage, hasMessage, appendMessage, MAX_MESSAGE_LENGTH, GOAL_DIVIDER,
+  validateMessage, resolveMessage, hasMessage, appendMessage, MAX_MESSAGE_LENGTH, GOAL_DIVIDER, CREDIT_LINE,
 } from '../../src/domain/message.js';
 
 const config = { appendMessage: '🏃 Synced via racegoal' };
@@ -78,4 +78,17 @@ test('resolveMessage adds the race date after the goal text', () => {
 test('resolveMessage falls back to the plain default goal after the race date', () => {
   assert.equal(resolveMessage({ message: 'win olympics', goal_date: '2026-12-20' }, config, '2026-12-21'),
     `${GOAL_DIVIDER}\n🏃 Synced via racegoal`);
+});
+
+test('an athlete who opted in gets the credit line under their goal', () => {
+  assert.equal(resolveMessage({ message: 'win olympics', goal_date: '2026-12-20', credit_line: 1 }, config),
+    `${GOAL_DIVIDER}\nwin olympics (20 Dec 2026)\n${CREDIT_LINE}`);
+  assert.equal(resolveMessage({ message: 'win', credit_line: 0 }, config), `${GOAL_DIVIDER}\nwin`);
+});
+
+test('the credit line is left off when the goal already names racegoal.app', () => {
+  const own = { appendMessage: 'Share your own race goal on racegoal.app' };
+  assert.equal(resolveMessage({ message: null, credit_line: 1 }, own), `${GOAL_DIVIDER}\n${own.appendMessage}`);
+  assert.equal(resolveMessage({ message: 'win', goal_date: '2026-12-20', credit_line: 1 }, own, '2026-12-21'),
+    `${GOAL_DIVIDER}\n${own.appendMessage}`, 'after the race the default goal already carries it');
 });

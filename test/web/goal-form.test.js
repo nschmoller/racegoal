@@ -34,12 +34,19 @@ test('the connect page offers optional race date and email fields and carries th
   const page = await (await request(app, '/connect?invite=valid')).text();
   assert.match(page, /<input type="date" id="goalDate" name="goalDate"/);
   assert.match(page, /<input type="email" id="email" name="email"/);
-  const response = await request(app, '/connect', form({ invite: 'valid', message: 'win', goalDate: '2027-04-21', email: 'a@b.co', consent: 'on' }));
+  assert.match(page, /<input type="checkbox" name="productUpdates" >/, 'product updates start unticked');
+  assert.match(page, /<input type="checkbox" name="creditLine" >/, 'the credit line starts unticked');
+  assert.match(page, /<input type="hidden" id="timezone" name="timezone"/);
+  assert.match(page, /resolvedOptions\(\)\.timeZone/);
+  const response = await request(app, '/connect', form({ invite: 'valid', message: 'win', goalDate: '2027-04-21', email: 'a@b.co', productUpdates: 'on', creditLine: 'on', timezone: 'Europe/Amsterdam', consent: 'on' }));
   assert.equal(response.status, 302);
   const state = new URL(response.headers.get('location')).searchParams.get('state');
   const row = authStates.consume(state, NOW);
   assert.equal(row.pending_goal_date, '2027-04-21');
   assert.equal(row.pending_email, 'a@b.co');
+  assert.equal(row.pending_product_updates, 1);
+  assert.equal(row.pending_credit_line, 1);
+  assert.equal(row.pending_timezone, 'Europe/Amsterdam');
 });
 
 test('the connect page rejects a past race date and keeps what was typed', async () => {
@@ -57,15 +64,22 @@ test('the dashboard saves goal, race date and email', async () => {
   const { db, app, athleteStore, cookie, csrf } = setup();
   makeAthlete(db);
   const response = await request(app, '/dashboard/message', {
-    ...form({ csrf, message: 'win olympics', goalDate: '2027-04-21', email: 'a@b.co' }),
+    ...form({ csrf, message: 'win olympics', goalDate: '2027-04-21', email: 'a@b.co', productUpdates: 'on', creditLine: 'on', timezone: 'Pacific/Honolulu' }),
     headers: { ...form({}).headers, cookie },
   });
   assert.equal(response.status, 302);
   const athlete = athleteStore.get(987654);
   assert.equal(athlete.goal_date, '2027-04-21');
   assert.equal(athlete.email, 'a@b.co');
+  assert.equal(athlete.product_updates_consented_at, NOW);
+  assert.equal(athlete.credit_line, 1);
+  assert.equal(athlete.timezone, 'Pacific/Honolulu');
   const body = await (await request(app, '/dashboard', { headers: { cookie } })).text();
-  assert.match(body, /value="2027-04-21" min="2027-01-15"/);
+  // NOW is 08:00 UTC on 15 Jan, still 22:00 on 14 Jan in Honolulu: the
+  // picker's earliest date follows the athlete's timezone.
+  assert.match(body, /value="2027-04-21" min="2027-01-14"/);
+  assert.match(body, /name="productUpdates" checked/);
+  assert.match(body, /name="creditLine" checked/);
   assert.doesNotMatch(body, /behind you/);
 });
 
@@ -80,4 +94,6 @@ test('the privacy notice mentions the optional email', async () => {
   const { app } = setup();
   const body = await (await request(app, '/privacy')).text();
   assert.match(body, /email address, only if you gave one/);
+  assert.match(body, /product updates/);
+  assert.match(body, /timezone/);
 });

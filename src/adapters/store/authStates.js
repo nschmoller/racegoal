@@ -12,8 +12,8 @@ export function createAuthStateStore(db) {
   const statements = {
     create: db.prepare(`
       INSERT INTO oauth_states (state, invite_token, pending_message, pending_goal_date, pending_email,
-                                created_at, expires_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+                                pending_product_updates, pending_credit_line, pending_timezone, created_at, expires_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `),
     claim: db.prepare(`
       UPDATE oauth_states SET consumed_at = ?
@@ -29,9 +29,11 @@ export function createAuthStateStore(db) {
   });
 
   return {
-    create: ({ state, inviteToken, pendingMessage, pendingGoalDate = null, pendingEmail = null, now, expiresAt }) => {
+    create: ({ state, inviteToken, pendingMessage, pendingGoalDate = null, pendingEmail = null,
+      pendingProductUpdates = false, pendingCreditLine = false, pendingTimezone = null, now, expiresAt }) => {
       statements.sweep.run(now);
-      statements.create.run(state, inviteToken, pendingMessage, pendingGoalDate, pendingEmail, now, expiresAt);
+      statements.create.run(state, inviteToken, pendingMessage, pendingGoalDate, pendingEmail,
+        pendingProductUpdates ? 1 : 0, pendingCreditLine ? 1 : 0, pendingTimezone, now, expiresAt);
     },
     consume: (state, now) => /** @type {any} */ (consume(state, now)),
     sweep: (now) => void statements.sweep.run(now),
