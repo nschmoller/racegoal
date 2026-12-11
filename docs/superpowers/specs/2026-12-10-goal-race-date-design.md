@@ -17,7 +17,7 @@ with the athlete prompted to set a new goal.
 All fields live in the shared `messageField` partial, so both forms get them:
 
 - **Race date** (optional, `<input type="date">`, `min` = the athlete's today).
-- **Credit line** checkbox, unticked: "Add a `via racegoal.app` line under
+- **Credit line** checkbox, unticked: "Add a `by racegoal.app` line under
   my goal".
 - **Email** (optional): for notices about the athlete's goal and account,
   such as the race-day reminder.
@@ -48,7 +48,7 @@ credit line goes below it:
 ```
 - - - 🎯 Goal - - -
 win olympics (20 Dec 2026)
-via racegoal.app
+by racegoal.app
 ```
 
 The credit line is left off when the goal text already contains
@@ -186,11 +186,11 @@ email-sending provider.
    on the very first save, before any activity exists. The site has no CSP,
    so an inline script works; if a CSP is added later, this script needs a
    hash or nonce. An unknown zone is dropped silently. Easy to change.
-15. **Credit line text and placement: `via racegoal.app` on its own line
+15. **Credit line text and placement: `by racegoal.app` on its own line
    under the goal, unticked by default, and skipped when the goal text
    already contains `racegoal.app`.** User asked for an opt-in
-   racegoal.app line; the exact wording was mine. Skipping it avoids
-   "…on racegoal.app / via racegoal.app" with the new default goal. Easy to
+   racegoal.app line; the wording `by racegoal.app` is the user's (changed from my `via racegoal.app`). Skipping it avoids
+   "…on racegoal.app / by racegoal.app" with the new default goal. Easy to
    change (one constant in `message.js`).
 16. **Three migrations (003–005) instead of one.** 004/005 were added during
    review after the local dev DB had already applied 003/004; editing an

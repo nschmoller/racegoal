@@ -50,7 +50,7 @@
  * @property {number|null} goal_reminder_sent_at
  * @property {number|null} product_updates_consented_at  null = no consent to product update emails
  * @property {string|null} timezone  IANA name reported by the athlete's browser
- * @property {number} credit_line  1 = add "via racegoal.app" under the goal
+ * @property {number} credit_line  1 = add "by racegoal.app" under the goal
  */
 
 /**
@@ -59,7 +59,7 @@
  * @property {string|null} goalDate  YYYY-MM-DD
  * @property {string|null} email
  * @property {boolean} productUpdates  opted in to product update emails
- * @property {boolean} creditLine  opted in to a "via racegoal.app" line under the goal
+ * @property {boolean} creditLine  opted in to a "by racegoal.app" line under the goal
  * @property {string|null} timezone  IANA name from the browser; null keeps the stored one
  */
 

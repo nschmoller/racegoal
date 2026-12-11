@@ -4,7 +4,7 @@ import { formatGoalDate, isGoalPast } from './goalDate.js';
 
 export const MAX_MESSAGE_LENGTH = 200;
 export const GOAL_DIVIDER = '- - - 🎯 Goal - - -';
-export const CREDIT_LINE = 'via racegoal.app';
+export const CREDIT_LINE = 'by racegoal.app';
 
 // Every C0 control character plus DEL, except newline (0x0A).
 const CONTROL_CHARS = /[\x00-\x08\x0B-\x0C\x0E-\x1F\x7F]/g;

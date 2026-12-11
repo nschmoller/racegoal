@@ -91,5 +91,5 @@ test('first connect stores the race date and email, and the seed shows the dated
   assert.equal(athlete.email, 'a@b.co');
   assert.equal(athlete.product_updates_consented_at, NOW);
   assert.equal(athlete.timezone, 'Europe/Amsterdam');
-  assert.deepEqual(calls.put, [{ id: RUN.id, description: 'Long one\n\n- - - 🎯 Goal - - -\nMine (21 Apr 2027)\nvia racegoal.app' }]);
+  assert.deepEqual(calls.put, [{ id: RUN.id, description: 'Long one\n\n- - - 🎯 Goal - - -\nMine (21 Apr 2027)\nby racegoal.app' }]);
 });
