@@ -1,0 +1,86 @@
+name: Deploy
+
+# Never add pull_request or pull_request_target here: the repo is public and the
+# deploy job holds production credentials.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: >-
+          Commit on main to deploy, e.g. to roll back. Skips the tests.
+          Leave empty to test and deploy the latest main.
+        required: false
+        default: ""
+
+# One production deploy at a time. A newer run waits; GitHub keeps only the
+# latest pending one.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: ${{ github.ref == 'refs/heads/main' && !inputs.sha }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+      - run: npm run check
+
+  deploy:
+    needs: test
+    # A sha dispatch skips test; !cancelled() lets this job run past the skip.
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' &&
+          (needs.test.result == 'success' ||
+           (inputs.sha && needs.test.result == 'skipped')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # id-token: the Tailscale login uses GitHub OIDC.
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # GitHub also serves commits from forks through this repo, so only accept a
+      # commit that is on main.
+      - name: Resolve the commit
+        id: commit
+        env:
+          REQUESTED: ${{ inputs.sha || github.sha }}
+        run: |
+          [[ "$REQUESTED" =~ ^[0-9a-f]{7,40}$ ]] || { echo "not a commit sha"; exit 1; }
+          sha=$(git rev-parse --verify "$REQUESTED^{commit}")
+          git merge-base --is-ancestor "$sha" origin/main || { echo "$sha is not on main"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      # Coolify is tailnet-only. tag:ci may reach coolify:443 and nothing else.
+      # The address is harbor's tailnet IP, as in scripts/coolify-deploy.
+      - name: Connect to the tailnet
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:ci
+          ping: 100.104.173.27
+
+      - name: Deploy
+        env:
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: scripts/coolify-deploy sex62i5mvc2sunlb0ngkk2r1 "$SHA"
