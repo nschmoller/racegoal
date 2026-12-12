@@ -38,8 +38,19 @@ Racegoal is deployed on Harbor through Coolify, reachable at
 HTTPS traffic to port 3000, and checks `/healthz`. The `racegoal-data`
 persistent volume is mounted at `/data`.
 
-Automatic deploys are enabled: a push to `main` triggers a Coolify build and
-deploy on its own — no manual "Deploy" click or API call needed.
+Every push to `main` deploys: `.github/workflows/deploy.yml` runs
+`npm run check`, joins the tailnet and has Coolify build and deploy exactly the
+pushed commit (`scripts/coolify-deploy`). The run fails if the deploy fails; the
+build log is in Coolify, not in the (public) Actions log.
+
+- **Roll back:** Actions → Deploy → *Run workflow*, on `main`, with the commit in
+  `sha`. This skips the tests and does not undo database migrations.
+- **Deploy by hand**, from a tailnet machine:
+  `COOLIFY_TOKEN=$(security find-generic-password -s coolify-token -a "$USER" -w) scripts/coolify-deploy sex62i5mvc2sunlb0ngkk2r1 <full-sha>`
+- Coolify's commit setting stays pinned to the last deployed commit, so
+  *Redeploy* in its UI redeploys that commit, not the latest `main`.
+- The workflow needs the repo secrets `COOLIFY_TOKEN` (abilities read, write,
+  deploy), `TS_OAUTH_CLIENT_ID` and `TS_AUDIENCE`.
 
 Keep every application setting runtime-only in Coolify. Racegoal does not need
 any configuration while the image is built, and marking credentials as build

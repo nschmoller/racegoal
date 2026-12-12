@@ -1,0 +1,109 @@
+#!/bin/bash
+# Deploy one commit of a git-built Coolify app and wait for the outcome.
+#
+#   COOLIFY_TOKEN=... scripts/coolify-deploy <app-uuid> <full-commit-sha>
+#
+# 1. Pin the app's git_commit_sha to the commit, so Coolify builds exactly that
+#    and not whatever main is when the build starts.
+# 2. Start a deployment and poll it every COOLIFY_POLL_SECONDS (default 10).
+#    The caller bounds the total wait (the job's timeout-minutes in CI).
+# 3. If it fails, restore the previous pin: otherwise the next Redeploy in the
+#    Coolify UI would ship the failed commit.
+#
+# The token needs Coolify's `read`, `write` and `deploy` abilities. It goes to
+# curl through a 0600 header file, never as an argument. Coolify's build log is
+# never printed: this repo is public, so its Actions logs are too.
+# Adapted from giftstack's scripts/coolify-deploy, which pins an image tag.
+set -euo pipefail
+
+if [ $# -ne 2 ] || ! [[ "$2" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "usage: coolify-deploy <app-uuid> <full-commit-sha>" >&2
+  exit 2
+fi
+app=$1
+sha=$2
+: "${COOLIFY_TOKEN:?COOLIFY_TOKEN not set}"
+poll=${COOLIFY_POLL_SECONDS:-10}
+max_poll_failures=6
+
+# Coolify is tailnet-only. The address (harbor's tailnet IP) is given here so no
+# MagicDNS is needed; the hostname stays in the URL so TLS is still verified.
+host=coolify.tailb5b427.ts.net
+api="https://$host/api/v1"
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+(umask 077; printf 'Authorization: Bearer %s\n' "$COOLIFY_TOKEN" > "$work/auth")
+body="$work/body"
+
+log() { echo "coolify-deploy: $*"; }
+
+# call METHOD PATH [JSON]: the response body lands in $body; non-2xx returns 1.
+call() {
+  local method=$1 path=$2 data=${3:-} code
+  local args=(-s --max-time 30 -X "$method" -o "$body" -w '%{http_code}'
+    --resolve "$host:443:100.104.173.27"
+    -H "@$work/auth" -H "Accept: application/json")
+  [ -z "$data" ] || args+=(-H "Content-Type: application/json" -d "$data")
+  code=$(curl "${args[@]}" "$api$path") || code=000
+  if [ "$code" -lt 200 ] || [ "$code" -ge 300 ]; then
+    log "$method $path -> HTTP $code" >&2
+    return 1
+  fi
+}
+
+pin() { call PATCH "/applications/$app" "{\"git_commit_sha\":\"$1\"}"; }
+
+fail() {
+  log "$1" >&2
+  if pin "$previous"; then
+    log "commit setting restored to $previous" >&2
+  else
+    log "could not restore the commit setting to $previous; do it in Coolify" >&2
+  fi
+  exit 1
+}
+
+call GET "/applications/$app"
+previous=$(jq -r '.git_commit_sha // "HEAD"' "$body")
+
+pin "$sha"
+log "$app pinned to $sha"
+
+call POST /deploy "{\"uuid\":\"$app\",\"force\":false}" || fail "Coolify refused the deploy request"
+deployment=$(jq -r '.deployments[0].deployment_uuid // empty' "$body")
+[ -n "$deployment" ] || fail "Coolify started no deployment"
+log "deployment $deployment started"
+
+poll_failures=0
+while true; do
+  if ! call GET "/deployments/$deployment"; then
+    poll_failures=$((poll_failures + 1))
+    if [ "$poll_failures" -ge "$max_poll_failures" ]; then
+      # It may still succeed, so the pin stays.
+      log "lost track of deployment $deployment; check it in Coolify" >&2
+      exit 1
+    fi
+    sleep "$poll"
+    continue
+  fi
+  poll_failures=0
+  status=$(jq -r '.status' "$body")
+  case "$status" in
+    queued|in_progress)
+      sleep "$poll"
+      ;;
+    finished)
+      deployed=$(jq -r '.commit' "$body")
+      if [ "$deployed" != "$sha" ]; then
+        log "deployment finished, but with commit $deployed instead of $sha" >&2
+        exit 1
+      fi
+      log "$app deployed $sha"
+      exit 0
+      ;;
+    *)
+      fail "deployment $deployment ended as '$status'; its log is in Coolify"
+      ;;
+  esac
+done

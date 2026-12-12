@@ -1,6 +1,6 @@
 # Deploy racegoal on every push to main — design
 
-Feature 002-deploy-on-push. Status: design + plan, awaiting go-ahead.
+Feature 002-deploy-on-push. Status: approved 2026-12-12, implemented.
 
 ## Problem
 
@@ -68,12 +68,11 @@ This is an adaptation of giftstack's `scripts/coolify-deploy` for a git-built ap
 2. `PATCH /applications/<uuid>` with `{"git_commit_sha": "<sha>"}`, so Coolify
    builds exactly that commit and not whatever main is at build time.
 3. `POST /deploy {"uuid": …, "force": false}`, then poll `GET /deployments/<id>`
-   every 10 s. `finished` exits 0. Any other terminal status prints the last 30
-   log lines, PATCHes the previous `git_commit_sha` back (so a later UI
+   every 10 s. `finished` exits 0. Any other terminal status PATCHes the previous `git_commit_sha` back (so a later UI
    Redeploy doesn't ship the failed commit) and exits 1. The job's
    `timeout-minutes` bounds the wait.
-4. When it finishes, it warns if the deployment's recorded `commit` doesn't
-   match the requested sha.
+4. When it finishes, it fails if the deployment's recorded `commit` doesn't
+   match the requested sha. Build logs are never printed (D6).
 
 It keeps giftstack's safety properties: the token goes to curl through a 0600
 header file, never through argv. It uses `--resolve coolify.tailb5b427.ts.net:443:100.104.173.27`,
@@ -83,9 +82,8 @@ Giftstack's unix-socket branch (only for breakwater) is dropped.
 
 ### Tests
 
-The repo has no shell-test harness. The script is checked with `bash -n` and
-`shellcheck`, and the workflow with `actionlint` (both run locally if
-installed). There is one end-to-end check: the first push to main after landing
+`test/scripts/coolifyDeploy.test.js` runs the script against a stub `curl`. The
+script is also checked with `shellcheck`, and the workflow with `actionlint`. There is one end-to-end check: the first push to main after landing
 must produce a green run, and production must report the pushed sha. That push
 is the control room's; I'll describe what to look at.
 
@@ -93,7 +91,8 @@ is the control room's; I'll describe what to look at.
 
 No step asks for a secret in chat. Each value goes straight into GitHub's web UI.
 
-1. **Tailscale trust credential**: <https://login.tailscale.com/admin/settings/oauth>
+1. **Tailscale trust credential** (done 2026-12-12 through the API, and both
+   `TS_*` secrets set): <https://login.tailscale.com/admin/settings/oauth>
    → *Trust credentials* → add a credential of type **OpenID Connect**, issuer
    **GitHub** (`https://token.actions.githubusercontent.com`).
    - Subject: `repo:nschmoller@629616/racegoal@1346583428:ref:refs/heads/main`.
@@ -105,7 +104,7 @@ No step asks for a secret in chat. Each value goes straight into GitHub's web UI
    → *New repository secret*, three times:
    - `TS_OAUTH_CLIENT_ID` = the Client ID from step 1
    - `TS_AUDIENCE` = the Audience from step 1
-   - `COOLIFY_TOKEN`: a Coolify API token with the **write** and **deploy**
+   - `COOLIFY_TOKEN`: a Coolify API token with the **read**, **write** and **deploy**
      abilities (Coolify → *Keys & Tokens* → *API tokens*). Preferably a new one
      named `racegoal-gha`, so it can be revoked without touching your
      `coolify-token`.
@@ -138,14 +137,14 @@ Reversible: yes.
 **D3. Pin `git_commit_sha` to the pushed commit instead of deploying `HEAD`.**
 - Options: (a) `POST /deploy` and let Coolify build whatever main is when the
   build starts; (b) PATCH `git_commit_sha` = pushed sha first.
-- Decision: (b). The brief asks for "the pushed sha". Two quick pushes then deploy
-  in order rather than both deploying the newer one, and a dispatch can roll back.
+- Decision: (b). The brief asks for "the pushed sha". The run
+  then reports on the commit it tested, and a dispatch can roll back.
   Cost: `git_commit_sha` stays pinned to the last deployed commit instead of
   `HEAD`, so a manual Redeploy in the Coolify UI redeploys that commit, not
   newer main. That is what you want for "Redeploy".
-- Risk: Coolify's handling of a non-HEAD sha for a Dockerfile app isn't yet
-  proven on this instance. The script warns if the deployment's `commit` differs.
-  If the first run shows a problem, fall back to (a).
+- Checked in Coolify 4.7.6's source: the deploy API falls back to the app's
+  `git_commit_sha` and checks out that commit. Not yet run on this instance; the
+  script fails if the deployed `commit` differs.
 - Reversible: yes. PATCH `git_commit_sha` back to `HEAD`.
 
 **D4. Hardcode the app uuid and harbor's tailnet IP in the workflow, not in repo
@@ -155,6 +154,21 @@ on the tailnet with a token, and the Coolify hostname is already public in
 
 **D5. Coolify `force: false`.** This matches giftstack. Docker layer cache is
 used, and `npm ci` reruns only when the lockfile changes. Reversible: yes.
+
+**D6. Don't print Coolify's build log in the run** (changed during
+implementation; the approved design printed the last 30 lines, as giftstack does).
+racegoal is public, so its Actions logs are too, and build output can contain
+configuration. The run names the deployment; the log is read in Coolify.
+Reversible: yes.
+
+**D7. A dispatched `sha` must be on main.** GitHub serves commits from forks
+through the parent repo, so a bare sha could name code that was never merged.
+The job resolves it (short or full) and checks it is an ancestor of `main`.
+Reversible: yes.
+
+**D8. When status polling keeps failing, leave the new pin in place.** One failed
+poll is retried; after six in a row the run fails without restoring the previous
+commit, because the deployment may still succeed. Reversible: yes.
 
 ## Plan
 
